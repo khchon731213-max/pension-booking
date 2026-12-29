@@ -1,0 +1,949 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <!-- iOS 홈 화면 추가 시 앱처럼 보이게 하는 메타 태그 -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="자연애 펜션" />
+  <title>자연애 펜션 예약 관리</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Noto Sans KR & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- Tailwind 커스텀 컬러 (세이지 그린 & 우드 톤) -->
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans KR"', 'Inter', 'sans-serif'],
+          },
+          colors: {
+            sage: {
+              50: '#f4f7f4',
+              100: '#e6ede6',
+              200: '#cddbcd',
+              300: '#a9c1a9',
+              500: '#658565',
+              600: '#4f6b4f',
+              700: '#3f553f',
+              800: '#344534',
+            },
+            wood: {
+              50: '#faf6f2',
+              100: '#f2e8de',
+              200: '#e3cfc0',
+              500: '#b0805c',
+              600: '#946748',
+              700: '#7a5339',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* iOS 안전 영역(노치/홈 인디케이터) 여백 대응 */
+    body {
+      background-color: #f6f7f4;
+      -webkit-tap-highlight-color: transparent;
+      padding-bottom: env(safe-area-inset-bottom, 24px);
+    }
+    /* 음성 인식 중 마이크 버튼 펄스 애니메이션 */
+    @keyframes pulse-ring {
+      0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(176, 128, 92, 0.7); }
+      70% { transform: scale(1); box-shadow: 0 0 0 12px rgba(176, 128, 92, 0); }
+      100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(176, 128, 92, 0); }
+    }
+    .listening {
+      animation: pulse-ring 1.4s infinite;
+      background-color: #b0805c !important;
+      color: #ffffff !important;
+    }
+    /* 스크롤바 숨김 (깔끔한 모바일 UI) */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    /* 토스트 애니메이션 */
+    @keyframes slide-up {
+      from { transform: translate(-50%, 20px); opacity: 0; }
+      to { transform: translate(-50%, 0); opacity: 1; }
+    }
+    .toast-enter {
+      animation: slide-up 0.25s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="font-sans text-stone-800 antialiased min-h-screen flex flex-col items-center">
+
+  <!-- 아이폰 화면 너비에 최적화된 메인 컨테이너 -->
+  <div class="w-full max-w-md bg-white min-h-screen shadow-sm flex flex-col relative pb-10">
+
+    <!-- 1. 상단 헤더 -->
+    <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-sage-100 px-5 py-4 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-sage-600 text-white flex items-center justify-center shadow-sm">
+          <!-- 나뭇잎 / 펜션 아이콘 (SVG) -->
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/>
+            <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg font-bold text-sage-800 leading-tight tracking-tight">자연애 펜션 예약 관리</h1>
+          <p class="text-[11px] text-stone-500 font-medium">입실 14:00 · 퇴실 11:00 기본 적용</p>
+        </div>
+      </div>
+      <button id="btn-today" type="button" class="text-xs font-semibold text-sage-700 bg-sage-50 hover:bg-sage-100 active:bg-sage-200 px-3 py-1.5 rounded-full transition">
+        오늘
+      </button>
+    </header>
+
+    <main class="px-4 pt-4 space-y-5 flex-1">
+
+      <!-- 2. D-2 예약 알림 배너 / 리스트 -->
+      <section id="d2-alert-section" class="bg-wood-50 border border-wood-200 rounded-2xl p-4 shadow-sm">
+        <div class="flex items-center justify-between gap-2 mb-2.5">
+          <div class="flex items-center gap-2">
+            <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-wood-500 text-white text-xs font-bold">
+              !
+            </span>
+            <h2 class="text-sm font-bold text-wood-700">D-2 입실 예정 알림</h2>
+          </div>
+          <button id="btn-test-alert" type="button" class="text-[11px] font-semibold text-wood-700 bg-white border border-wood-200 hover:bg-wood-100 active:scale-95 px-2.5 py-1.5 rounded-lg transition shadow-xs">
+            알림 테스트
+          </button>
+        </div>
+        <!-- 동적으로 D-2 예약 목록이 렌더링됨 -->
+        <div id="d2-alert-list" class="space-y-2 text-sm"></div>
+      </section>
+
+      <!-- 3. 메인화면 빠른 입력 카드 (달력을 찾지 않고 바로 입력 + 음성인식) -->
+      <section class="bg-white border border-sage-200 rounded-2xl p-4 shadow-sm space-y-3.5">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-base font-bold text-sage-800">빠른 예약 등록</h2>
+            <p class="text-xs text-stone-500">날짜를 직접 입력하거나 말하면 달력에 바로 저장됩니다.</p>
+          </div>
+          <!-- 음성인식 마이크 버튼 -->
+          <button id="btn-voice" type="button" title="음성으로 입력하기" class="flex items-center gap-1.5 bg-wood-500 hover:bg-wood-600 active:scale-95 text-white px-3.5 py-2.5 rounded-xl font-semibold text-xs shadow-sm transition shrink-0">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+              <line x1="12" x2="12" y1="19" y2="22"/>
+            </svg>
+            <span id="voice-label">음성입력</span>
+          </button>
+        </div>
+
+        <!-- 음성인식 상태 안내 배너 -->
+        <div id="voice-status" class="hidden text-xs bg-wood-50 text-wood-700 border border-wood-200 rounded-xl px-3 py-2 font-medium"></div>
+
+        <form id="booking-form" class="space-y-3" novalidate>
+          <!-- 날짜 직접 입력 (2026-01-15 또는 20260115 지원) + Date Picker -->
+          <div>
+            <label for="input-date-text" class="block text-xs font-semibold text-stone-600 mb-1">
+              예약 날짜 <span class="font-normal text-stone-400">(예: 20260115 또는 2026-01-15)</span>
+            </label>
+            <div class="flex items-center gap-2">
+              <input
+                id="input-date-text"
+                type="text"
+                inputmode="numeric"
+                placeholder="20260115"
+                class="w-full h-12 px-3.5 rounded-xl border border-stone-200 bg-sage-50/40 focus:bg-white focus:border-sage-500 focus:ring-2 focus:ring-sage-200 outline-none text-base font-medium transition"
+                required
+              />
+              <!-- 네이티브 달력 선택기(아이폰 휠/캘린더 피커) -->
+              <div class="relative shrink-0">
+                <input
+                  id="input-date-picker"
+                  type="date"
+                  aria-label="달력에서 날짜 선택"
+                  class="h-12 w-12 rounded-xl border border-stone-200 bg-sage-50 text-transparent cursor-pointer focus:border-sage-500 focus:ring-2 focus:ring-sage-200"
+                />
+                <div class="pointer-events-none absolute inset-0 flex items-center justify-center text-sage-700">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect width="18" height="18" x="3" y="4" rx="2" ry="2"/>
+                    <line x1="16" x2="16" y1="2" y2="6"/>
+                    <line x1="8" x2="8" y1="2" y2="6"/>
+                    <line x1="3" x2="21" y1="10" y2="10"/>
+                  </svg>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 예약자 성함 & 객실/메모 -->
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label for="input-guest" class="block text-xs font-semibold text-stone-600 mb-1">예약자 성함</label>
+              <input
+                id="input-guest"
+                type="text"
+                placeholder="예: 김철수"
+                class="w-full h-12 px-3.5 rounded-xl border border-stone-200 bg-sage-50/40 focus:bg-white focus:border-sage-500 focus:ring-2 focus:ring-sage-200 outline-none text-base transition"
+                required
+              />
+            </div>
+            <div>
+              <label for="input-room" class="block text-xs font-semibold text-stone-600 mb-1">객실 / 인원·메모</label>
+              <input
+                id="input-room"
+                type="text"
+                placeholder="예: 소나무방 4명"
+                class="w-full h-12 px-3.5 rounded-xl border border-stone-200 bg-sage-50/40 focus:bg-white focus:border-sage-500 focus:ring-2 focus:ring-sage-200 outline-none text-base transition"
+              />
+            </div>
+          </div>
+
+          <!-- 입실 / 퇴실 시간 (기본값 14:00 / 11:00) -->
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label for="input-checkin" class="block text-xs font-semibold text-stone-600 mb-1">입실 시간</label>
+              <input
+                id="input-checkin"
+                type="time"
+                value="14:00"
+                class="w-full h-11 px-3 rounded-xl border border-stone-200 bg-sage-50/40 focus:bg-white focus:border-sage-500 focus:ring-2 focus:ring-sage-200 outline-none text-sm font-medium transition"
+              />
+            </div>
+            <div>
+              <label for="input-checkout" class="block text-xs font-semibold text-stone-600 mb-1">퇴실 시간</label>
+              <input
+                id="input-checkout"
+                type="time"
+                value="11:00"
+                class="w-full h-11 px-3 rounded-xl border border-stone-200 bg-sage-50/40 focus:bg-white focus:border-sage-500 focus:ring-2 focus:ring-sage-200 outline-none text-sm font-medium transition"
+              />
+            </div>
+          </div>
+
+          <!-- 달력에 바로 등록 버튼 -->
+          <button
+            type="submit"
+            class="w-full h-13 py-3.5 rounded-xl bg-sage-600 hover:bg-sage-700 active:scale-[0.99] text-white font-bold text-base shadow-sm transition flex items-center justify-center gap-2"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 12h14"/>
+              <path d="M12 5v14"/>
+            </svg>
+            달력에 바로 등록
+          </button>
+        </form>
+      </section>
+
+      <!-- 4. 월간 달력 뷰 -->
+      <section class="bg-white border border-stone-200 rounded-2xl p-4 shadow-sm">
+        <!-- 월 이동 헤더 -->
+        <div class="flex items-center justify-between mb-3">
+          <button id="btn-prev-month" type="button" aria-label="이전 달" class="w-10 h-10 rounded-xl bg-sage-50 hover:bg-sage-100 active:bg-sage-200 text-sage-800 flex items-center justify-center transition">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m15 18-6-6 6-6"/>
+            </svg>
+          </button>
+          <h2 id="calendar-title" class="text-base font-bold text-stone-800 tracking-tight">2026년 1월</h2>
+          <button id="btn-next-month" type="button" aria-label="다음 달" class="w-10 h-10 rounded-xl bg-sage-50 hover:bg-sage-100 active:bg-sage-200 text-sage-800 flex items-center justify-center transition">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m9 18 6-6-6-6"/>
+            </svg>
+          </button>
+        </div>
+
+        <!-- 요일 헤더 -->
+        <div class="grid grid-cols-7 text-center text-xs font-semibold mb-1.5">
+          <div class="text-rose-500 py-1">일</div>
+          <div class="text-stone-500 py-1">월</div>
+          <div class="text-stone-500 py-1">화</div>
+          <div class="text-stone-500 py-1">수</div>
+          <div class="text-stone-500 py-1">목</div>
+          <div class="text-stone-500 py-1">금</div>
+          <div class="text-sky-600 py-1">토</div>
+        </div>
+
+        <!-- 날짜 그리드 (JS 렌더링) -->
+        <div id="calendar-grid" class="grid grid-cols-7 gap-1"></div>
+      </section>
+
+      <!-- 5. 선택된 날짜의 상세 예약 리스트 -->
+      <section class="bg-sage-50/70 border border-sage-200 rounded-2xl p-4 shadow-sm">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 id="selected-date-title" class="text-sm font-bold text-sage-800">선택된 날짜 예약 현황</h3>
+            <p id="selected-date-count" class="text-xs text-stone-500">예약 0건</p>
+          </div>
+          <button id="btn-fill-selected" type="button" class="text-xs font-semibold text-sage-700 bg-white border border-sage-200 px-3 py-1.5 rounded-lg hover:bg-sage-100 active:scale-95 transition">
+            이 날짜로 입력
+          </button>
+        </div>
+        <div id="selected-date-list" class="space-y-2.5"></div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- 하단 토스트 메시지 (alert 대체) -->
+  <div id="toast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-stone-900/90 text-white text-xs font-semibold px-4 py-3 rounded-2xl shadow-lg max-w-[90%] text-center"></div>
+
+  <!-- 커스텀 알림 모달 (alert/confirm 대체) -->
+  <div id="modal-overlay" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-[1px] flex items-center justify-center p-5">
+    <div class="bg-white rounded-2xl p-5 w-full max-w-xs shadow-xl border border-stone-100 space-y-4">
+      <div class="flex items-start gap-3">
+        <div class="w-9 h-9 rounded-full bg-wood-100 text-wood-700 flex items-center justify-center shrink-0">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/>
+            <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
+          </svg>
+        </div>
+        <div>
+          <h4 id="modal-title" class="text-base font-bold text-stone-800">알림</h4>
+          <p id="modal-message" class="text-sm text-stone-600 mt-1 whitespace-pre-line leading-relaxed"></p>
+        </div>
+      </div>
+      <div id="modal-actions" class="flex justify-end gap-2">
+        <button id="modal-btn-cancel" type="button" class="hidden px-4 py-2 rounded-xl text-sm font-semibold text-stone-600 bg-stone-100 hover:bg-stone-200 transition">취소</button>
+        <button id="modal-btn-ok" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-sage-600 hover:bg-sage-700 transition">확인</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. 상수 및 상태 관리 (localStorage 기반)
+    // =========================================================================
+    const STORAGE_KEY = 'jayeonae_pension_bookings_v1';
+
+    // 날짜 유틸리티: 로컬 기준 YYYY-MM-DD 문자열 반환
+    function formatDateKey(date) {
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, '0');
+      const d = String(date.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    // 오늘 기준 n일 후의 날짜 문자열 반환
+    function getOffsetDateKey(days) {
+      const d = new Date();
+      d.setHours(0, 0, 0, 0);
+      d.setDate(d.getDate() + days);
+      return formatDateKey(d);
+    }
+
+    // 다양한 날짜 입력 형식(20260115, 2026-01-15, 2026.01.15, 2026/01/15)을 YYYY-MM-DD로 정규화
+    function normalizeDateInput(raw) {
+      if (!raw) return null;
+      const digits = raw.replace(/[^0-9]/g, '');
+      let y, m, d;
+      if (digits.length === 8) {
+        y = parseInt(digits.slice(0, 4), 10);
+        m = parseInt(digits.slice(4, 6), 10);
+        d = parseInt(digits.slice(6, 8), 10);
+      } else {
+        const parts = raw.trim().split(/[-./\s]+/);
+        if (parts.length === 3) {
+          y = parseInt(parts[0], 10);
+          m = parseInt(parts[1], 10);
+          d = parseInt(parts[2], 10);
+        } else {
+          return null;
+        }
+      }
+      if (!y || m < 1 || m > 12 || d < 1 || d > 31) return null;
+      const testDate = new Date(y, m - 1, d);
+      if (testDate.getFullYear() !== y || testDate.getMonth() !== m - 1 || testDate.getDate() !== d) {
+        return null;
+      }
+      return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    }
+
+    // localStorage에서 예약 불러오기 (최초 실행 시 D-2 알림 확인용 샘플 데이터 제공)
+    function loadBookings() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          return JSON.parse(raw);
+        }
+      } catch (e) {
+        console.error('예약 데이터 로드 실패:', e);
+      }
+      // 최초 방문자용 샘플 데이터 (D-2 알림이 바로 보이도록 설정)
+      const d2Key = getOffsetDateKey(2);
+      const d5Key = getOffsetDateKey(5);
+      const seed = [
+        {
+          id: 'seed-1',
+          date: d2Key,
+          guest: '김민수',
+          room: '소나무방 4명',
+          checkIn: '14:00',
+          checkOut: '11:00'
+        },
+        {
+          id: 'seed-2',
+          date: d5Key,
+          guest: '이영희',
+          room: '들꽃방 2명',
+          checkIn: '14:00',
+          checkOut: '11:00'
+        }
+      ];
+      saveBookings(seed);
+      return seed;
+    }
+
+    function saveBookings(list) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+      } catch (e) {
+        showToast('저장 공간이 부족하거나 저장에 실패했습니다.');
+      }
+    }
+
+    // 전역 앱 상태
+    const today = new Date();
+    const state = {
+      bookings: loadBookings(),
+      viewYear: today.getFullYear(),
+      viewMonth: today.getMonth(), // 0-indexed
+      selectedDate: formatDateKey(today),
+      recognition: null,
+      isListening: false
+    };
+
+    // =========================================================================
+    // 2. UI 요소 참조
+    // =========================================================================
+    const el = {
+      d2List: document.getElementById('d2-alert-list'),
+      btnTestAlert: document.getElementById('btn-test-alert'),
+      btnToday: document.getElementById('btn-today'),
+      btnVoice: document.getElementById('btn-voice'),
+      voiceLabel: document.getElementById('voice-label'),
+      voiceStatus: document.getElementById('voice-status'),
+      form: document.getElementById('booking-form'),
+      inputDateText: document.getElementById('input-date-text'),
+      inputDatePicker: document.getElementById('input-date-picker'),
+      inputGuest: document.getElementById('input-guest'),
+      inputRoom: document.getElementById('input-room'),
+      inputCheckIn: document.getElementById('input-checkin'),
+      inputCheckOut: document.getElementById('input-checkout'),
+      btnPrevMonth: document.getElementById('btn-prev-month'),
+      btnNextMonth: document.getElementById('btn-next-month'),
+      calendarTitle: document.getElementById('calendar-title'),
+      calendarGrid: document.getElementById('calendar-grid'),
+      selectedDateTitle: document.getElementById('selected-date-title'),
+      selectedDateCount: document.getElementById('selected-date-count'),
+      selectedDateList: document.getElementById('selected-date-list'),
+      btnFillSelected: document.getElementById('btn-fill-selected'),
+      toast: document.getElementById('toast'),
+      modalOverlay: document.getElementById('modal-overlay'),
+      modalTitle: document.getElementById('modal-title'),
+      modalMessage: document.getElementById('modal-message'),
+      modalBtnOk: document.getElementById('modal-btn-ok'),
+      modalBtnCancel: document.getElementById('modal-btn-cancel')
+    };
+
+    // =========================================================================
+    // 3. 토스트 & 커스텀 모달 유틸리티 (alert / confirm 미사용)
+    // =========================================================================
+    let toastTimer = null;
+    function showToast(msg) {
+      el.toast.textContent = msg;
+      el.toast.classList.remove('hidden', 'toast-enter');
+      void el.toast.offsetWidth; // 리플로우로 애니메이션 재실행
+      el.toast.classList.add('toast-enter');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.toast.classList.add('hidden');
+      }, 2800);
+    }
+
+    function showModal({ title = '알림', message = '', showCancel = false, okText = '확인', onOk = null }) {
+      el.modalTitle.textContent = title;
+      el.modalMessage.textContent = message;
+      el.modalBtnOk.textContent = okText;
+      el.modalBtnCancel.classList.toggle('hidden', !showCancel);
+      el.modalOverlay.classList.remove('hidden');
+
+      const close = () => el.modalOverlay.classList.add('hidden');
+
+      el.modalBtnOk.onclick = () => {
+        close();
+        if (onOk) onOk();
+      };
+      el.modalBtnCancel.onclick = close;
+    }
+
+    // =========================================================================
+    // 4. D-2 입실 예정 알림 렌더링 및 테스트
+    // =========================================================================
+    function renderD2Alerts() {
+      const targetKey = getOffsetDateKey(2);
+      const d2Bookings = state.bookings.filter(b => b.date === targetKey);
+
+      if (d2Bookings.length === 0) {
+        el.d2List.innerHTML = `
+          <div class="text-xs text-wood-700/80 bg-white/70 rounded-xl px-3 py-2.5 border border-wood-100">
+            이틀 후(<strong>${targetKey}</strong>) 입실 예정인 손님이 없습니다.
+          </div>
+        `;
+        return;
+      }
+
+      el.d2List.innerHTML = d2Bookings.map(b => `
+        <div class="flex items-center justify-between bg-white rounded-xl px-3 py-2.5 border border-wood-200 shadow-xs">
+          <div>
+            <div class="flex items-center gap-1.5">
+              <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-wood-500 text-white">D-2</span>
+              <span class="font-bold text-stone-800">${escapeHtml(b.guest)} 님</span>
+              ${b.room ? `<span class="text-xs text-stone-500">· ${escapeHtml(b.room)}</span>` : ''}
+            </div>
+            <p class="text-xs text-stone-500 mt-0.5">
+              ${b.date} · 입실 <strong>${b.checkIn}</strong> / 퇴실 ${b.checkOut}
+            </p>
+          </div>
+          <button type="button" data-jump-date="${b.date}" class="text-xs font-semibold text-wood-700 bg-wood-50 hover:bg-wood-100 px-2.5 py-1.5 rounded-lg shrink-0">
+            보기
+          </button>
+        </div>
+      `).join('');
+
+      el.d2List.querySelectorAll('[data-jump-date]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          jumpToDate(btn.getAttribute('data-jump-date'));
+        });
+      });
+    }
+
+    // D-2 알림 테스트 버튼 (브라우저 Notification API 지원 시 함께 발송 + 모달 안내)
+    el.btnTestAlert.addEventListener('click', async () => {
+      const targetKey = getOffsetDateKey(2);
+      const d2Bookings = state.bookings.filter(b => b.date === targetKey);
+      const summary = d2Bookings.length > 0
+        ? d2Bookings.map(b => `• ${b.guest} 님 (${b.room || '객실 미지정'}, 입실 ${b.checkIn})`).join('\n')
+        : `이틀 후(${targetKey}) 예약 손님이 없으나, 알림 기능은 정상 작동 중입니다.`;
+
+      const message = `[자연애 펜션 D-2 알림]\n${summary}`;
+
+      if ('Notification' in window) {
+        try {
+          if (Notification.permission === 'default') {
+            await Notification.requestPermission();
+          }
+          if (Notification.permission === 'granted') {
+            new Notification('자연애 펜션 D-2 입실 알림', {
+              body: d2Bookings.length > 0
+                ? `${d2Bookings[0].guest} 님 외 ${d2Bookings.length - 1}건의 입실이 2일 남았습니다.`
+                : '알림 테스트가 정상적으로 도착했습니다.'
+            });
+          }
+        } catch (err) {
+          // iOS Safari 일부 환경에서는 Notification 생성자 예외 발생 가능 -> 모달로 대체
+        }
+      }
+
+      showModal({
+        title: 'D-2 알림 테스트',
+        message,
+        okText: '확인'
+      });
+    });
+
+    // =========================================================================
+    // 5. 음성인식 (Web Speech API, ko-KR) - 예: "1월 15일 김철수"
+    // =========================================================================
+    function parseKoreanVoiceInput(transcript) {
+      const cleaned = transcript.trim();
+      let dateKey = null;
+      let remainder = cleaned;
+
+      // 1) "YYYY년 M월 D일" 또는 "M월 D일" 패턴 추출
+      const fullMatch = cleaned.match(/(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일?/);
+      const shortMatch = cleaned.match(/(\d{1,2})\s*월\s*(\d{1,2})\s*일?/);
+
+      if (fullMatch) {
+        const y = parseInt(fullMatch[1], 10);
+        const m = parseInt(fullMatch[2], 10);
+        const d = parseInt(fullMatch[3], 10);
+        dateKey = normalizeDateInput(`${y}-${m}-${d}`);
+        remainder = cleaned.replace(fullMatch[0], '').trim();
+      } else if (shortMatch) {
+        const now = new Date();
+        let y = now.getFullYear();
+        const m = parseInt(shortMatch[1], 10);
+        const d = parseInt(shortMatch[2], 10);
+        // 이미 지난 월이면 내년으로 자동 보정 (예: 12월에 "1월 15일"이라고 말한 경우)
+        if (m < now.getMonth() + 1) {
+          y += 1;
+        }
+        dateKey = normalizeDateInput(`${y}-${m}-${d}`);
+        remainder = cleaned.replace(shortMatch[0], '').trim();
+      }
+
+      // 불필요한 조사/접미어 제거하여 이름 추출
+      const guest = remainder
+        .replace(/(예약|손님|님|등록|추가|입실)/g, '')
+        .trim();
+
+      return { dateKey, guest };
+    }
+
+    function setVoiceStatus(text, show = true) {
+      el.voiceStatus.textContent = text;
+      el.voiceStatus.classList.toggle('hidden', !show);
+    }
+
+    function initVoiceRecognition() {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        el.btnVoice.addEventListener('click', () => {
+          showModal({
+            title: '음성인식 안내',
+            message: '현재 사용 중인 브라우저에서는 음성인식을 지원하지 않습니다.\n아이폰 Safari 최신 버전 또는 Chrome에서 이용하시거나, 위 입력칸에 직접 입력해 주세요.'
+          });
+        });
+        return;
+      }
+
+      const recognition = new SpeechRecognition();
+      recognition.lang = 'ko-KR';
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+      state.recognition = recognition;
+
+      recognition.onstart = () => {
+        state.isListening = true;
+        el.btnVoice.classList.add('listening');
+        el.voiceLabel.textContent = '듣는 중...';
+        setVoiceStatus('말씀해 주세요. 예: "1월 15일 김철수"', true);
+      };
+
+      recognition.onresult = (event) => {
+        const transcript = event.results[0][0].transcript;
+        const { dateKey, guest } = parseKoreanVoiceInput(transcript);
+
+        if (dateKey) {
+          el.inputDateText.value = dateKey;
+          el.inputDatePicker.value = dateKey;
+        }
+        if (guest) {
+          el.inputGuest.value = guest;
+        }
+
+        if (dateKey || guest) {
+          setVoiceStatus(`인식됨: "${transcript}" → 입력칸에 자동 기입했습니다.`, true);
+          showToast('음성 인식이 입력칸에 반영되었습니다.');
+        } else {
+          setVoiceStatus(`인식됨: "${transcript}" (날짜/이름 형식으로 다시 말씀해 주세요)`, true);
+        }
+      };
+
+      recognition.onerror = (event) => {
+        let msg = '음성 인식 중 오류가 발생했습니다.';
+        if (event.error === 'not-allowed') {
+          msg = '마이크 권한이 거부되었습니다. 브라우저 설정에서 마이크를 허용해 주세요.';
+        } else if (event.error === 'no-speech') {
+          msg = '음성이 감지되지 않았습니다. 다시 시도해 주세요.';
+        }
+        setVoiceStatus(msg, true);
+      };
+
+      recognition.onend = () => {
+        state.isListening = false;
+        el.btnVoice.classList.remove('listening');
+        el.voiceLabel.textContent = '음성입력';
+      };
+
+      el.btnVoice.addEventListener('click', () => {
+        if (state.isListening) {
+          recognition.stop();
+        } else {
+          try {
+            recognition.start();
+          } catch (e) {
+            showToast('음성인식을 다시 시도해 주세요.');
+          }
+        }
+      });
+    }
+
+    // =========================================================================
+    // 6. 빠른 예약 등록 폼 & 날짜 입력 동기화
+    // =========================================================================
+    // 네이티브 date picker 선택 시 텍스트 입력칸에 동기화
+    el.inputDatePicker.addEventListener('change', () => {
+      if (el.inputDatePicker.value) {
+        el.inputDateText.value = el.inputDatePicker.value;
+      }
+    });
+
+    // 텍스트 입력칸에 8자리 숫자 입력 시 보기 좋게 자동 포맷팅(YYYY-MM-DD)
+    el.inputDateText.addEventListener('blur', () => {
+      const normalized = normalizeDateInput(el.inputDateText.value);
+      if (normalized) {
+        el.inputDateText.value = normalized;
+        el.inputDatePicker.value = normalized;
+      }
+    });
+
+    el.form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const dateKey = normalizeDateInput(el.inputDateText.value);
+      const guest = el.inputGuest.value.trim();
+      const room = el.inputRoom.value.trim();
+      const checkIn = el.inputCheckIn.value || '14:00';
+      const checkOut = el.inputCheckOut.value || '11:00';
+
+      if (!dateKey) {
+        showToast('날짜를 올바르게 입력해 주세요. (예: 20260115)');
+        el.inputDateText.focus();
+        return;
+      }
+      if (!guest) {
+        showToast('예약자 성함을 입력해 주세요.');
+        el.inputGuest.focus();
+        return;
+      }
+
+      const newBooking = {
+        id: 'bk-' + Date.now(),
+        date: dateKey,
+        guest,
+        room,
+        checkIn,
+        checkOut
+      };
+
+      state.bookings.push(newBooking);
+      saveBookings(state.bookings);
+
+      // 입력 필드 초기화 (입실 14:00 / 퇴실 11:00 기본값 유지)
+      el.inputGuest.value = '';
+      el.inputRoom.value = '';
+      el.inputCheckIn.value = '14:00';
+      el.inputCheckOut.value = '11:00';
+      el.voiceStatus.classList.add('hidden');
+
+      // 방금 등록한 날짜로 달력 이동 및 선택
+      jumpToDate(dateKey);
+      renderD2Alerts();
+      showToast(`${dateKey} · ${guest} 님 예약이 등록되었습니다.`);
+    });
+
+    // =========================================================================
+    // 7. 월간 달력 뷰 & 선택 날짜 상세 렌더링
+    // =========================================================================
+    function jumpToDate(dateKey) {
+      const [y, m] = dateKey.split('-').map(Number);
+      state.viewYear = y;
+      state.viewMonth = m - 1;
+      state.selectedDate = dateKey;
+      renderCalendar();
+      renderSelectedDateDetails();
+    }
+
+    function renderCalendar() {
+      const year = state.viewYear;
+      const month = state.viewMonth;
+      el.calendarTitle.textContent = `${year}년 ${month + 1}월`;
+
+      const firstDay = new Date(year, month, 1).getDay(); // 0(일) ~ 6(토)
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const todayKey = formatDateKey(new Date());
+
+      // 날짜별 예약 맵 구성
+      const bookingMap = {};
+      state.bookings.forEach(b => {
+        if (!bookingMap[b.date]) bookingMap[b.date] = [];
+        bookingMap[b.date].push(b);
+      });
+
+      const cells = [];
+
+      // 이전 달 빈 칸
+      for (let i = 0; i < firstDay; i++) {
+        cells.push(`<div class="min-h-[64px] rounded-xl bg-stone-50/40"></div>`);
+      }
+
+      // 현재 달 날짜 셀
+      for (let day = 1; day <= daysInMonth; day++) {
+        const dateKey = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const dayOfWeek = (firstDay + day - 1) % 7;
+        const isToday = dateKey === todayKey;
+        const isSelected = dateKey === state.selectedDate;
+        const dayBookings = bookingMap[dateKey] || [];
+
+        let dayColor = 'text-stone-700';
+        if (dayOfWeek === 0) dayColor = 'text-rose-500';
+        if (dayOfWeek === 6) dayColor = 'text-sky-600';
+
+        const borderClass = isSelected
+          ? 'border-sage-600 bg-sage-50 ring-1 ring-sage-600'
+          : 'border-stone-100 bg-white hover:bg-sage-50/60';
+
+        const badgesHtml = dayBookings.slice(0, 2).map(b => `
+          <div class="w-full text-[9px] leading-tight font-semibold bg-sage-600 text-white rounded px-1 py-0.5 truncate">
+            ${escapeHtml(b.guest)} ${b.checkIn}
+          </div>
+        `).join('') + (dayBookings.length > 2
+          ? `<div class="text-[9px] font-bold text-sage-700 text-center">+${dayBookings.length - 2}건</div>`
+          : '');
+
+        cells.push(`
+          <button
+            type="button"
+            data-date="${dateKey}"
+            class="min-h-[66px] p-1 rounded-xl border ${borderClass} flex flex-col items-start justify-start gap-0.5 text-left transition active:scale-95 overflow-hidden"
+          >
+            <div class="w-full flex items-center justify-between">
+              <span class="text-xs font-bold ${isToday ? 'bg-wood-500 text-white w-5 h-5 rounded-full flex items-center justify-center' : dayColor}">
+                ${day}
+              </span>
+            </div>
+            <div class="w-full space-y-0.5 mt-0.5">
+              ${badgesHtml}
+            </div>
+          </button>
+        `);
+      }
+
+      el.calendarGrid.innerHTML = cells.join('');
+
+      el.calendarGrid.querySelectorAll('[data-date]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedDate = btn.getAttribute('data-date');
+          renderCalendar();
+          renderSelectedDateDetails();
+        });
+      });
+    }
+
+    function renderSelectedDateDetails() {
+      const dateKey = state.selectedDate;
+      const list = state.bookings.filter(b => b.date === dateKey);
+
+      const [y, m, d] = dateKey.split('-');
+      el.selectedDateTitle.textContent = `${y}년 ${Number(m)}월 ${Number(d)}일 예약 현황`;
+      el.selectedDateCount.textContent = `총 ${list.length}건`;
+
+      if (list.length === 0) {
+        el.selectedDateList.innerHTML = `
+          <div class="text-center py-6 bg-white/80 rounded-xl border border-dashed border-sage-200 text-xs text-stone-500">
+            이 날짜에는 등록된 예약이 없습니다.
+          </div>
+        `;
+        return;
+      }
+
+      el.selectedDateList.innerHTML = list.map(b => `
+        <div class="bg-white rounded-xl p-3.5 border border-sage-200 shadow-xs flex items-center justify-between gap-3">
+          <div class="space-y-1 min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="text-sm font-bold text-stone-800">${escapeHtml(b.guest)} 님</span>
+              ${b.room ? `<span class="text-[11px] font-semibold bg-sage-100 text-sage-800 px-2 py-0.5 rounded-md">${escapeHtml(b.room)}</span>` : ''}
+            </div>
+            <div class="flex items-center gap-2 text-xs text-stone-500">
+              <span>입실 <strong class="text-sage-700">${b.checkIn}</strong></span>
+              <span class="text-stone-300">|</span>
+              <span>퇴실 <strong class="text-wood-700">${b.checkOut}</strong></span>
+            </div>
+          </div>
+          <button
+            type="button"
+            data-delete-id="${b.id}"
+            class="px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 active:scale-95 transition shrink-0"
+          >
+            삭제
+          </button>
+        </div>
+      `).join('');
+
+      el.selectedDateList.querySelectorAll('[data-delete-id]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-delete-id');
+          const target = state.bookings.find(item => item.id === id);
+          showModal({
+            title: '예약 삭제',
+            message: `${target ? target.guest + ' 님' : '해당'} 예약을 삭제할까요?`,
+            showCancel: true,
+            okText: '삭제',
+            onOk: () => {
+              state.bookings = state.bookings.filter(item => item.id !== id);
+              saveBookings(state.bookings);
+              renderCalendar();
+              renderSelectedDateDetails();
+              renderD2Alerts();
+              showToast('예약이 삭제되었습니다.');
+            }
+          });
+        });
+      });
+    }
+
+    // XSS 방지용 간단한 HTML 이스케이프
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    // =========================================================================
+    // 8. 네비게이션 버튼 및 초기화
+    // =========================================================================
+    el.btnPrevMonth.addEventListener('click', () => {
+      state.viewMonth -= 1;
+      if (state.viewMonth < 0) {
+        state.viewMonth = 11;
+        state.viewYear -= 1;
+      }
+      renderCalendar();
+    });
+
+    el.btnNextMonth.addEventListener('click', () => {
+      state.viewMonth += 1;
+      if (state.viewMonth > 11) {
+        state.viewMonth = 0;
+        state.viewYear += 1;
+      }
+      renderCalendar();
+    });
+
+    el.btnToday.addEventListener('click', () => {
+      jumpToDate(formatDateKey(new Date()));
+      showToast('오늘 날짜로 이동했습니다.');
+    });
+
+    el.btnFillSelected.addEventListener('click', () => {
+      el.inputDateText.value = state.selectedDate;
+      el.inputDatePicker.value = state.selectedDate;
+      el.inputGuest.focus();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      showToast(`${state.selectedDate} 날짜가 입력칸에 채워졌습니다.`);
+    });
+
+    // 앱 초기 구동
+    function init() {
+      const todayKey = formatDateKey(new Date());
+      el.inputDateText.value = todayKey;
+      el.inputDatePicker.value = todayKey;
+      initVoiceRecognition();
+      renderD2Alerts();
+      renderCalendar();
+      renderSelectedDateDetails();
+    }
+
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
